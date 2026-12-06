@@ -1,24 +1,14 @@
 # pi/
 
-Skills and one agent for [Pi](https://pi.dev), the coding agent. Everything here is a copy or a companion of what this repository already holds. The files in `skills/` and `standalone/` are untouched.
+The judge of the 100x suite as an agent for [Pi](https://pi.dev), the coding agent, and where Pi finds the skills. Nothing here is a copy: the skills are used from `skills/` and `standalone/`, which stay untouched.
 
 ## Skills
 
-`pi/skills/` holds byte-identical copies, taken from `main` at commit `f2fba0d` (0.1.6):
+Pi reads a skill from any folder it scans: `~/.agents/skills`, the `skills/` of its agent directory (`~/.pi/agent/skills/` by default) and the `skills/` of the project's `.pi/`. Link a skill there instead of copying it, and call it with `/skill:<name>`, for example `/skill:prove-it`.
 
-- `prove-it`, copied from `standalone/prove-it`. Works on its own.
-- `100x-adhd`, `100x-judge` and `100x-grind`, copied from the folders of the same name under `skills/`.
+    ln -s "$PWD/standalone/prove-it" ~/.agents/skills/prove-it
 
-Pi reads a skill from any folder it scans: the `skills/` of its agent directory (global, `~/.pi/agent/skills/` by default, or the folder `PI_CODING_AGENT_DIR` names) and the `skills/` of the project's `.pi/`. Call one with `/skill:<name>`, for example `/skill:prove-it`.
-
-    mkdir -p ~/.pi/agent/skills && cp -R pi/skills/. ~/.pi/agent/skills/     # global
-    mkdir -p .pi/skills && cp -R pi/skills/. .pi/skills/                     # this project only
-
-The three `100x-*` skills are modes of the 100x suite. Each calls the `100x` command line tool (Node 22 or newer, see [docs/install.md](../docs/install.md)), and each names other skills of the suite. `100x-judge` and `100x-grind` only judge a run that the `100x` skill started. To use them as the suite means them, copy the whole of it:
-
-    cp -R skills/. ~/.pi/agent/skills/
-
-To take a newer copy later, copy the file again. Nothing else changes.
+`prove-it` works on its own. `100x install` ([docs/install.md](../docs/install.md)) links the rest of the suite, the `100x-*` skills, and puts `100x` on PATH. They are modes of one suite: each calls that command line tool (Node 22 or newer) and names other skills of the suite, and `100x-judge` and `100x-grind` only judge a run that the `100x` skill started.
 
 ## Agent
 
@@ -26,12 +16,13 @@ To take a newer copy later, copy the file again. Nothing else changes.
 
 - global: `~/.pi/agent/agents/100x-judge.md`, or `<agent-dir>/agents/` for a custom agent directory
 - project: `.pi/agents/100x-judge.md`
+- a pi package that declares the folder: `"pi": {"subagents": {"agents": ["./agents"]}}` in its `package.json`. An undeclared `agents/` folder is never read.
 
 ### Set the model
 
 Two settings must name the same model.
 
-1. `model:` in `100x-judge.md` (`thinking:` is pinned the same way). Replace the placeholder with an id from `pi --list-models`, and pick a model from another vendor than the one that builds. Two copies of one model share blind spots.
+1. `model:` in `100x-judge.md` (`thinking:` is pinned the same way). Replace the placeholder with an id from `pi --list-models`, and pick a model from another vendor than the one that builds. Two copies of one model share blind spots. While the placeholder stays, pi-subagents falls back to the model of the thread that called it, and only the model column of `/agents` says so.
 2. The judge role of 100x, which `100x review-call` reads and the report names:
 
         100x config role review --provider <provider> --model <id> --option thinking=high --global
