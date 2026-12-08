@@ -1,49 +1,50 @@
 # pi/
 
-The judge of the 100x suite as an agent for [Pi](https://pi.dev), the coding agent, and where Pi finds the skills. Nothing here is a copy: the skills are used from `skills/` and `standalone/`, which stay untouched.
+The 100x suite as a package for [Pi](https://pi.dev), the coding agent: the skills in `skills/` and `standalone/`, and the judge as an agent for [@tintinweb/pi-subagents](https://pi.dev/packages/@tintinweb/pi-subagents). Nothing here is a copy, and `package.json` names what Pi loads: the skill folders and `pi/agents`.
 
-## Skills
+## Install
 
-Pi reads a skill from any folder it scans: `~/.agents/skills`, the `skills/` of its agent directory (`~/.pi/agent/skills/` by default) and the `skills/` of the project's `.pi/`. Link a skill there instead of copying it, and call it with `/skill:<name>`, for example `/skill:prove-it`.
+    pi install <path to this clone>
+    npm i -g <path to this clone>
 
-    ln -s "$PWD/standalone/prove-it" ~/.agents/skills/prove-it
+Pi loads a local package from its path, so the skills are read from the branch that is checked out. The second line puts `100x` on PATH (Node 22 or newer); every skill calls it.
 
-`prove-it` works on its own. `100x install` ([docs/install.md](../docs/install.md)) links the rest of the suite, the `100x-*` skills, and puts `100x` on PATH. They are modes of one suite: each calls that command line tool (Node 22 or newer) and names other skills of the suite, and `100x-judge` and `100x-grind` only judge a run that the `100x` skill started.
+`100x install` is not for Pi: it links into `~/.agents/skills`, which Pi reads too, so each skill would be there twice.
 
-## Agent
+The skills are modes of one suite and call each other by name: `/skill:100x`, `/skill:100x-mockup`, `/skill:100x-judge`, `/skill:100x-grind`, `/skill:100x-overnight`, and the rest.
 
-`pi/agents/100x-judge.md` is the judge as an agent for [@tintinweb/pi-subagents](https://pi.dev/packages/@tintinweb/pi-subagents). Put it where that extension reads agents:
+## Judge
 
-- global: `~/.pi/agent/agents/100x-judge.md`, or `<agent-dir>/agents/` for a custom agent directory
-- project: `.pi/agents/100x-judge.md`
-- a pi package that declares the folder: `"pi": {"subagents": {"agents": ["./agents"]}}` in its `package.json`. An undeclared `agents/` folder is never read.
-
-### Set the model
-
-Two settings must name the same model.
-
-1. `model:` in `100x-judge.md` (`thinking:` is pinned the same way). Replace the placeholder with an id from `pi --list-models`, and pick a model from another vendor than the one that builds. Two copies of one model share blind spots. While the placeholder stays, pi-subagents falls back to the model of the thread that called it, and only the model column of `/agents` says so.
-2. The judge role of 100x, which `100x review-call` reads and the report names:
-
-        100x config role review --provider <provider> --model <id> --option thinking=high --global
-
-The `model:` line wins over any model passed to the `Agent` tool, so the judge always runs on the model you pinned. One consequence: a backup judge (`review.fallbackModel`) cannot start through this agent. To let every call choose its model, delete the `model:` line. The caller then passes `target.model` from `100x review-call --json`, and `fallbackTarget.model` on a retry.
-
-### How a round starts
-
-With a judge chosen and no `review.command`, `100x review-call --json` answers `via: harness` with a `delegateTask` object. In Pi that is one call of the `Agent` tool:
+`100x-judge` and `100x-grind` judge what is built, and `100x-overnight` builds with children. Each starts an agent with the task from `100x review-call --json`, which is one call of the `Agent` tool:
 
     Agent({
       subagent_type: "100x-judge",
       description: delegateTask.title,
       prompt: delegateTask.task,
+      model: delegateTask.target.model,
       run_in_background: true,
     })
 
-The call returns at once. A real review takes 10 to 60 minutes, and pi-subagents notifies the session when the agent ends. The findings are then in `.100x/review/findings.md`.
+On a retry the call passes `fallbackTarget.model`.
+
+`pi/agents/100x-judge.md` pins no model, so the judge is named once, in the role 100x reads and the report names:
+
+    100x config role review --model deepseek/deepseek-flash --option thinking=high --global
+
+Take the id from `pi --list-models`, in its `provider/model` form, and pick a model from another vendor than the one that builds: two copies of one model share blind spots. A judge reads screenshots, so it needs a model that takes images. The agent pins `thinking: high` and `max_turns: 300`, the end of a round that lost its way.
+
+The call returns at once. A real review takes 10 to 60 minutes, pi-subagents notifies the session when the agent ends, and the findings are then in `.100x/review/findings.md`.
 
 `100x-grind` needs no agent of its own. It is the `100x-judge` skill in a loop, and it turns on `review.grind` for the project itself.
 
-### Not verified
+## review-verify
 
-The author of 100x marks Pi as untested ([skills/100x/references/apps.md](../skills/100x/references/apps.md)). This agent file was written from the documentation of pi-subagents and has not run against a real judge. `100x review-verify` cannot read which model Pi ran, so the review note says "model not verified by the app".
+`100x review-verify` runs right after a judge starts and says which model the app really ran, from the session file Pi wrote for it. Pi keeps every session, a subagent's included, so no hook is needed. `X100_PI_SESSIONS` points at another sessions folder, and an empty one turns the record off.
+
+## overnight
+
+The children of `100x-overnight` are `general-purpose` agents that read the skills themselves. Every call carries `max_turns`: 1000 for a child.
+
+## bakeoff
+
+`100x-bakeoff` needs the Cursor SDK for signed receipts, so it does not run in Pi.

@@ -47,5 +47,9 @@
     "formal-verification",
     "prototype",
     "ai-agents"
-  ]
+  ],
+  "pi": {
+    "skills": ["./skills", "./standalone/prove-it", "./vendor/unslop-text"],
+    "subagents": { "agents": ["./pi/agents"] }
+  }
 }

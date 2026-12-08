@@ -3,11 +3,10 @@ name: 100x-judge
 description: "Second-model judge for the 100x suite. Reviews what another model built, in rounds, writes findings and builds nothing. The 100x-judge and 100x-grind skills start it with the task from 100x review-call --json."
 display_name: 100x Judge
 color: orange
-# Set this before the first run. Take the id from `pi --list-models` and pick a model from another vendor than the one that
-# builds: two copies of one model share blind spots. Keep 100x's own judge setting equal to it (see pi/README.md).
-# A pin here wins over any model passed to the Agent tool. Delete this line to let every call choose the model itself.
-model: "REPLACE_ME (see pi README)"
+# The model is not pinned here: every call passes target.model from `100x review-call --json`, so the judge is named once, in config (pi/README.md).
+# One round is under an hour, and 300 turns end a judge that lost its way.
 thinking: high
+max_turns: 300
 tools: read, bash, edit, write, grep, find, ls
 prompt_mode: replace
 inherit_context: false
