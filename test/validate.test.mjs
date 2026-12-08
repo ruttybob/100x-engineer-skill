@@ -186,6 +186,8 @@ test('validate --prose is skipped with a note when unslop-text is missing', () =
 
 const skillFolders = () => fs.readdirSync(path.join(ROOT, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(ROOT, 'skills', d.name, 'SKILL.md'))).map((d) => d.name).sort();
 const routerFile = path.join(ROOT, 'skills', '100x', 'SKILL.md');
+// The Pi port leaves 100x-bakeoff out of the router: the mode needs the Cursor SDK and does not run in Pi.
+const notInRouter = ['100x-bakeoff'];
 
 test('the router and the README list exactly the skills in skills/, and the number phrases are the same table in both', () => {
   const table = (file, head) => {
@@ -202,7 +204,7 @@ test('the router and the README list exactly the skills in skills/, and the numb
   const called = (file, head = '| You call |') => table(file, head).slice(2).map((row) => row.split('|')[1].replace(/[`$/\s]/g, '')).sort();
   const folders = skillFolders().filter((name) => /^100x(-|$)/.test(name));
   assert.ok(folders.length >= 9, `the router and each mode are skills: ${folders.join(', ')}`);
-  assert.deepEqual(called(routerFile), folders, 'the router lists every skill, and only skills that exist');
+  assert.deepEqual(called(routerFile), folders.filter((name) => !notInRouter.includes(name)), 'the router lists every skill, and only skills that exist');
   assert.deepEqual(called(path.join(ROOT, 'README.md'), '| Type this |'), folders, 'the README lists every skill, and only skills that exist');
   // The phrases are the same in both. The README says what each does in its own plain words.
   const phrases = (file) => table(file, '| You write |').slice(2).map((row) => row.split('|')[1].trim());
@@ -299,12 +301,12 @@ test('every line of prose that lists the mode skills lists all of them', () => {
     ['docs/install.md', 'One link for each skill in'],
     ['docs/contributing.md', 'Each other mode is a folder next to it'],
     ['docs/design.md', 'Each other mode is a skill of its own'],
-    ['skills/100x/SKILL.md', 'The other modes are skills of their own'],
+    ['skills/100x/SKILL.md', 'The other modes are skills of their own', notInRouter],
   ];
-  for (const [file, anchor] of places) {
+  for (const [file, anchor, leftOut = []] of places) {
     const line = read(...file.split('/')).split('\n').find((text) => text.includes(anchor));
     assert.ok(line, `${file} has the line with "${anchor}"`);
-    for (const name of modes) assert.ok(line.includes(name), `${file}, the line with "${anchor}", lists ${name}`);
+    for (const name of modes) assert.ok(leftOut.includes(name) || line.includes(name), `${file}, the line with "${anchor}", lists ${name}`);
   }
 });
 

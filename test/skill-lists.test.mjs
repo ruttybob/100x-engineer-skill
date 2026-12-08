@@ -9,8 +9,10 @@ import { cli, ROOT } from './helpers.mjs';
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8');
 const skills = fs.readdirSync(path.join(ROOT, 'skills')).filter((name) => fs.existsSync(path.join(ROOT, 'skills', name, 'SKILL.md'))).sort();
 const modes = skills.filter((name) => name !== '100x');
+// The Pi port leaves 100x-bakeoff out of the router: the mode needs the Cursor SDK and does not run in Pi.
+const routerModes = modes.filter((name) => name !== '100x-bakeoff');
 
-test('every mode skill is in the README table, the router table, the router description and each prose list of the modes', () => {
+test('every mode skill is in the README table and each prose list of the modes, and all but bake-off in the router table and description', () => {
   const readme = read('README.md');
   const router = read('skills', '100x', 'SKILL.md');
   const description = /^description: "(.*)"$/m.exec(router)[1];
@@ -23,12 +25,15 @@ test('every mode skill is in the README table, the router table, the router desc
   assert.ok(modes.length >= 11, `found ${modes.length} modes`);
   for (const name of modes) {
     assert.ok(readme.includes(`| \`/${name}\` |`), `${name} has no row in the README table`);
-    assert.ok(router.includes(`| \`${name}\` |`), `${name} has no row in the router table`);
-    assert.ok(description.includes(name), `${name} is not in the router description`);
     assert.ok(installLine.includes(`\`${name}\``), `${name} is not in the install line`);
     assert.ok(layoutLine.includes(`\`${name}\``), `${name} is not in the layout line`);
     assert.ok(designLine.includes(`\`${name}\``), `${name} is not in the design note`);
   }
+  for (const name of routerModes) {
+    assert.ok(router.includes(`| \`${name}\` |`), `${name} has no row in the router table`);
+    assert.ok(description.includes(name), `${name} is not in the router description`);
+  }
+  assert.doesNotMatch(`${router}\n${read('skills', '100x', 'references', 'words.md')}`, /100x-bakeoff/, 'the router and its words name 100x-bakeoff, which does not run in Pi');
 });
 
 test('the bake-off skill names every bake-off action the command has, and no action it does not have', () => {

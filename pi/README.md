@@ -47,4 +47,4 @@ The children of `100x-overnight` are `general-purpose` agents that read the skil
 
 ## bakeoff
 
-`100x-bakeoff` needs the Cursor SDK for signed receipts, so it does not run in Pi.
+`100x-bakeoff` needs the Cursor SDK for signed receipts, so it does not run in Pi. The router, `skills/100x`, leaves it out: it is in neither the description nor the table of the modes, and not in `references/words.md`. Its folder stays, for the tests that read it.

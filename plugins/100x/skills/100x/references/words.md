@@ -102,7 +102,6 @@ The owner calls skills and runs no commands. Never tell them to run `100x <comma
 | pick a run back up | `100x-continue` |
 | see where a run stands | `100x-status` |
 | talk it through in short turns, one question at a time | `100x-adhd` |
-| find out whether 100x makes better prototypes than the same agent without it | `100x-bakeoff` |
 | have the judge look again | `100x-judge` |
 | keep judging and fixing until a judge says it is ready to ship | `100x-grind` |
 | choose which models do which job | `100x-setup` |
