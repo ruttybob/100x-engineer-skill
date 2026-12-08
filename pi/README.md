@@ -5,9 +5,9 @@ The 100x suite as a package for [Pi](https://pi.dev), the coding agent: the skil
 ## Install
 
     pi install <path to this clone>
-    npm i -g <path to this clone>
+    npm link
 
-Pi loads a local package from its path, so the skills are read from the branch that is checked out. The second line puts `100x` on PATH (Node 22 or newer); every skill calls it.
+Pi loads a local package from its path, and `npm link` puts a link to the clone into the global modules, so both are read from the branch that is checked out, and a sync needs neither again. The second line, run inside the clone, puts `100x` on PATH (Node 22 or newer); every skill calls it.
 
 `100x install` is not for Pi: it links into `~/.agents/skills`, which Pi reads too, so each skill would be there twice.
 
