@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { baseModel, sameModel } from '../lib/models.mjs';
-import { parseHelperStarts, recentHelpers, tally, verifyHelper } from '../lib/provenance.mjs';
+import { parseHelperStarts, parsePiSession, recentHelpers, tally, verifyHelper } from '../lib/provenance.mjs';
 import { cli, ROOT, sandbox, write } from './helpers.mjs';
 
 // One block as Cursor writes it for a subagentStart hook, and one for a tool call the parser must skip.
@@ -87,12 +87,41 @@ test('recent helpers come from the newest hook logs inside the window, oldest fi
     startBlock({ at: minutesAgo(5), id: 'new-b', toolCallId: 'call-1', model: 'composer-2.5-fast', task: 't' }),
     startBlock({ at: minutesAgo(2), id: 'muse', model: 'muse-wonder-1.0-xhigh', task: 't' }),
   ]);
-  const inHour = recentHelpers({ hours: 1, logsDir: logs });
+  const inHour = recentHelpers({ hours: 1, logsDir: logs, sessionsDir: '' });
   assert.deepEqual(inHour.map((h) => h.id), ['new-b', 'muse'], 'the two starts of one helper count once, and the old one is out of the window');
   assert.equal(tally(inHour), 'composer-2.5-fast x1, muse-wonder-1.0-xhigh x1');
-  assert.equal(recentHelpers({ hours: 24, logsDir: logs }).length, 3);
-  assert.deepEqual(recentHelpers({ hours: 24, logsDir: '' }), []);
-  assert.deepEqual(recentHelpers({ hours: 24, logsDir: path.join(box.dir, 'no-such-folder') }), []);
+  assert.equal(recentHelpers({ hours: 24, logsDir: logs, sessionsDir: '' }).length, 3);
+  assert.deepEqual(recentHelpers({ hours: 24, logsDir: '', sessionsDir: '' }), []);
+  assert.deepEqual(recentHelpers({ hours: 24, logsDir: path.join(box.dir, 'no-such-folder'), sessionsDir: '' }), []);
+  box.cleanup();
+});
+
+// The head of a session file as Pi writes it for a subagent: the header names the thread that started it, then the model, then the task.
+const piHead = ({ at = '2026-11-20T10:05:00.000Z', id = 's1', parent = 'parent-1', provider = 'deepseek', modelId = 'deepseek-flash', task = 'You are the judge. Project folder. /work/a' } = {}) => [
+  JSON.stringify({ type: 'session', version: 3, id, timestamp: at, cwd: '/work/a', parentSession: parent }),
+  JSON.stringify({ type: 'model_change', id: 'm1', parentId: null, timestamp: at, provider, modelId }),
+  JSON.stringify({ type: 'message', id: 'msg1', parentId: null, timestamp: at, message: { role: 'user', content: task } }),
+].join('\n');
+
+test('the head of a Pi session file is one helper, and the file of a thread of the user\'s own is not one', () => {
+  assert.deepEqual(parsePiSession(piHead()), { at: '2026-11-20T10:05:00.000Z', id: 's1', toolCallId: 's1', model: 'deepseek/deepseek-flash', type: null, task: 'You are the judge. Project folder. /work/a' });
+  assert.equal(parsePiSession(piHead().replace(',"parentSession":"parent-1"', '')), null, 'a thread of the user\'s own');
+  const parts = piHead({ task: [{ type: 'image', data: 'x' }, { type: 'text', text: 'Judge this. Project folder. /work/b' }] });
+  assert.equal(parsePiSession(parts).task, 'Judge this. Project folder. /work/b');
+  assert.equal(parsePiSession(piHead().slice(0, 40)), null, 'a file still being written is no helper');
+  assert.deepEqual(parsePiSession(`${piHead()}\n{"type":"message","message":{"role":"assist`), parsePiSession(piHead()), 'a cut last line ends the read');
+});
+
+test('the Pi record joins the Cursor one, oldest first, and an empty sessions folder turns it off', () => {
+  const box = sandbox();
+  const logs = logsFolder(box, [startBlock({ at: minutesAgo(3), id: 'call-1', model: 'composer-2.5-fast', task: 't' })]);
+  const sessions = path.join(box.dir, 'sessions');
+  write(path.join(sessions, 'work-a--x', 'judge.jsonl'), piHead({ at: minutesAgo(5), id: 'judge', task: 't' }));
+  write(path.join(sessions, 'work-a--x', 'main.jsonl'), piHead({ at: minutesAgo(1), id: 'main' }).replace(',"parentSession":"parent-1"', ''));
+  assert.deepEqual(recentHelpers({ hours: 1, logsDir: logs, sessionsDir: sessions }).map((h) => h.id), ['judge', 'call-1']);
+  assert.deepEqual(recentHelpers({ hours: 1, logsDir: logs, sessionsDir: '' }).map((h) => h.id), ['call-1']);
+  assert.deepEqual(recentHelpers({ hours: 1, logsDir: '', sessionsDir: sessions }).map((h) => h.id), ['judge']);
+  assert.deepEqual(recentHelpers({ hours: 1, logsDir: '', sessionsDir: path.join(box.dir, 'no-such-folder') }), []);
   box.cleanup();
 });
 
@@ -148,5 +177,20 @@ test('review-verify --setup prints one hook that is valid JSON, and --list shows
   const list = cli(['review-verify', '--list'], { cwd: box.project, env: { ...box.env, X100_CURSOR_LOGS: logs } });
   assert.match(list.out, /composer-2\.5-fast\s+helper-a\s+one\n.*muse-wonder-1\.0-xhigh\s+helper-b\s+two/);
   assert.notEqual(cli(['review-verify', '--hours', 'soon'], { cwd: box.project, env: box.env }).code, 0);
+  box.cleanup();
+});
+
+test('review-verify says ok for the model a Pi subagent ran, as its session file names it, and mismatch for another', () => {
+  const box = sandbox();
+  cli(['init', '--no-git'], { cwd: box.project, env: box.env });
+  const sessions = path.join(box.dir, 'sessions');
+  write(path.join(sessions, 'toy--abc', 'judge.jsonl'), piHead({ at: minutesAgo(1), task: `You are the judge. Project folder. ${box.project}` }));
+  const env = { ...box.env, X100_CURSOR_LOGS: '', X100_PI_SESSIONS: sessions };
+  const ok = cli(['review-verify', '--requested', 'deepseek/deepseek-flash'], { cwd: box.project, env });
+  assert.equal(ok.code, 0);
+  assert.match(ok.out, /^ok\. The app ran deepseek\/deepseek-flash, the model you asked for \(deepseek\/deepseek-flash\)\. Helper s1, started /);
+  const other = cli(['review-verify', '--requested', 'zai/glm-5.4'], { cwd: box.project, env });
+  assert.equal(other.code, 1);
+  assert.match(other.out, /^mismatch\. You asked for zai\/glm-5\.4\. The app ran deepseek\/deepseek-flash\. Helper s1,/);
   box.cleanup();
 });
