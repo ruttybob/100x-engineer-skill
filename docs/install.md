@@ -6,6 +6,8 @@ The short version is in the [README](../README.md#install). To install one file 
 
 There are three ways in. The first gives you everything and is the one this repo is tested on.
 
+**Using DeepSeek Harness?** Do not run this installer. Install 100x as a [DSH bundle](dsh.md) instead: DSH loads adapted copies of all 14 skills and puts its own `100x` command on the PATH for its tools.
+
 ### From a clone
 
 Clone or download this repo, `cd` into it, then run the installer:

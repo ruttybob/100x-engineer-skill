@@ -18,6 +18,8 @@
     "claude-code",
     "formal-verification",
     "prototype",
-    "ai-agents"
+    "ai-agents",
+    "deepseek-harness",
+    "dsh-plugin"
   ]
 }

@@ -204,12 +204,42 @@ test('clearing a role in a project beats a global role of the same name', () => 
 test('the fallback reviewer has its own options and is null until set', () => {
   const box = sandbox();
   cli(['init', '--no-git'], { cwd: box.project, env: box.env });
+  const fallback = (...args) => cli(['config', 'role', 'fallback', ...args], { cwd: box.project, env: box.env });
   assert.equal(json(box, ['config', 'target', 'fallback']), null);
+  const unset = fallback('--model', 'claude-opus-5-5', '--provider', 'other-app', '--global');
+  assert.equal(unset.code, 1);
+  assert.match(unset.err, /shares the review role's provider/);
   cli(['config', 'role', 'review', '--provider', 'cursor', '--model', 'muse-wonder-1.0', '--global'], { cwd: box.project, env: box.env });
+  const other = fallback('--model', 'claude-opus-5-5', '--provider', 'other-app', '--global');
+  assert.equal(other.code, 1);
+  assert.match(other.err, /shares the review role's provider \(cursor\)/);
+  assert.equal(fallback('--model', 'claude-opus-5-5', '--provider', 'cursor', '--global').code, 0, 'the review provider is accepted');
+  assert.equal(json(box, ['config', 'target', 'fallback']).providerInstanceId, 'cursor');
   cli(['config', 'role', 'fallback', '--model', 'claude-opus-5-5', '--option', 'effort=high', '--global'], { cwd: box.project, env: box.env });
   assert.deepEqual(json(box, ['review-call', '--json']).fallbackTarget, { providerInstanceId: 'cursor', model: 'claude-opus-5-5', options: { effort: 'high' } });
+  cli(['config', 'role', 'review', '--provider', 'other-app', '--model', 'muse-wonder-1.0', '--local'], { cwd: box.project, env: box.env });
+  assert.equal(fallback('--model', 'claude-opus-5-5', '--provider', 'other-app', '--global').code, 1, 'global fallback does not follow a local review override');
+  assert.equal(fallback('--model', 'claude-opus-5-5', '--provider', 'cursor', '--global').code, 0, 'global fallback compares against the global review provider');
+  assert.equal(json(box, ['config', 'target', 'fallback']).providerInstanceId, 'other-app', 'the effective fallback still follows the local review provider');
   cli(['config', 'role', 'fallback', '--clear', '--global'], { cwd: box.project, env: box.env });
   assert.equal(json(box, ['config', 'target', 'fallback']), null);
+  box.cleanup();
+});
+
+test('a null global review section can still be repaired by config role', () => {
+  const box = sandbox();
+  cli(['init', '--no-git'], { cwd: box.project, env: box.env });
+  fs.mkdirSync(path.join(box.home, '.100x'), { recursive: true });
+  fs.writeFileSync(path.join(box.home, '.100x', 'config.json'), JSON.stringify({ review: null }));
+  const fallback = (args) => cli(['config', 'role', 'fallback', ...args], { cwd: box.project, env: box.env });
+  const before = fallback(['--model', 'claude-opus-5-5', '--provider', 'cursor', '--global']);
+  assert.equal(before.code, 1);
+  assert.match(before.err, /shares the review role's provider, which is not set yet/);
+  const repaired = cli(['config', 'role', 'review', '--provider', 'cursor', '--model', 'muse-wonder-1.0', '--global'], { cwd: box.project, env: box.env });
+  assert.equal(repaired.code, 0, repaired.err);
+  const accepted = fallback(['--model', 'claude-opus-5-5', '--provider', 'cursor', '--global']);
+  assert.equal(accepted.code, 0, accepted.err);
+  assert.equal(json(box, ['config', 'target', 'fallback']).providerInstanceId, 'cursor');
   box.cleanup();
 });
 
